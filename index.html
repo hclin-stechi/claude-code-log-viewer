@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Code ログビューア</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f5f5f5;
+    --surface: #ffffff;
+    --border: #e0e0e0;
+    --text: #1a1a1a;
+    --text-muted: #6b7280;
+    --user-accent: #2563eb;
+    --user-bg: #eff6ff;
+    --asst-accent: #16a34a;
+    --asst-bg: #f0fdf4;
+    --tool-bg: #fafafa;
+    --tool-border: #d1d5db;
+    --system-bg: #f3f4f6;
+    --thinking-bg: #fefce8;
+    --radius: 8px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  /* ── Header ── */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  header h1 {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .header-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+
+  .toggle-btn {
+    padding: 4px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 12px;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .toggle-btn.active {
+    background: var(--text);
+    color: #fff;
+    border-color: var(--text);
+  }
+
+  .load-btn {
+    padding: 4px 14px;
+    border-radius: 20px;
+    border: 1px solid var(--user-accent);
+    background: var(--user-accent);
+    color: #fff;
+    cursor: pointer;
+    font-size: 12px;
+    transition: opacity 0.15s;
+  }
+
+  .load-btn:hover { opacity: 0.85; }
+
+  /* ── Upload zone ── */
+  #upload-section {
+    max-width: 680px;
+    margin: 60px auto;
+    padding: 0 20px;
+    text-align: center;
+  }
+
+  #drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 60px 40px;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface);
+  }
+
+  #drop-zone.drag-over {
+    border-color: var(--user-accent);
+    background: var(--user-bg);
+  }
+
+  #drop-zone .icon { font-size: 40px; margin-bottom: 12px; }
+  #drop-zone p { color: var(--text-muted); margin-bottom: 16px; }
+  #drop-zone strong { color: var(--text); }
+
+  #file-input { display: none; }
+
+  /* ── Session info bar ── */
+  #session-info {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+  }
+
+  .meta-pill span:first-child { color: var(--text-muted); }
+  .meta-pill span:last-child { color: var(--text); font-weight: 500; }
+
+  /* ── Conversation ── */
+  #conversation {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* ── Message cards ── */
+  .msg {
+    display: flex;
+    flex-direction: column;
+    max-width: 92%;
+  }
+
+  .msg.user { align-self: flex-end; align-items: flex-end; }
+  .msg.assistant { align-self: flex-start; align-items: flex-start; }
+
+  .msg-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .role-badge {
+    font-weight: 700;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    letter-spacing: 0.5px;
+  }
+
+  .role-badge.user { background: var(--user-accent); color: #fff; }
+  .role-badge.assistant { background: var(--asst-accent); color: #fff; }
+
+  .msg-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    width: 100%;
+  }
+
+  .msg.user .msg-card { border-left: 3px solid var(--user-accent); background: var(--user-bg); }
+  .msg.assistant .msg-card { border-left: 3px solid var(--asst-accent); background: var(--asst-bg); }
+
+  .msg-body { padding: 12px 14px; position: relative; }
+
+  .copy-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 4px 8px;
+    font-size: 11px;
+    background: #f0f0f0;
+    border: 1px solid #d0d0d0;
+    border-radius: 3px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .msg-body:hover .copy-btn { opacity: 1; }
+  .copy-btn:hover { background: #e0e0e0; }
+
+  .text-block { word-break: break-word; line-height: 1.6; }
+  .text-block + .text-block { margin-top: 8px; }
+
+  /* Markdown rendered blocks */
+  .text-block h1, .text-block h2, .text-block h3, .text-block h4, .text-block h5, .text-block h6 {
+    margin: 12px 0 8px 0;
+    font-weight: 600;
+  }
+
+  .text-block h1 { font-size: 18px; }
+  .text-block h2 { font-size: 16px; }
+  .text-block h3 { font-size: 14px; }
+  .text-block h4 { font-size: 13px; }
+  .text-block h5 { font-size: 12px; }
+  .text-block h6 { font-size: 11px; }
+
+  .text-block code {
+    background: #f0f0f0;
+    padding: 2px 4px;
+    border-radius: 3px;
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 13px;
+  }
+
+  .text-block pre {
+    background: #f5f5f5;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    padding: 10px;
+    overflow-x: auto;
+    margin: 8px 0;
+  }
+
+  .text-block pre code {
+    background: none;
+    padding: 0;
+    font-size: 12px;
+  }
+
+  .text-block ul, .text-block ol {
+    margin: 8px 0 8px 20px;
+    padding: 0;
+  }
+
+  .text-block li { margin: 4px 0; }
+
+  .text-block blockquote {
+    border-left: 3px solid #d0d0d0;
+    padding-left: 12px;
+    margin: 8px 0;
+    color: #666;
+    font-style: italic;
+  }
+
+  .text-block strong { font-weight: 600; }
+  .text-block em { font-style: italic; }
+
+  .text-block p { margin: 0 0 8px 0; }
+
+  /* ── Thinking block ── */
+  .thinking-block {
+    margin-top: 6px;
+  }
+
+  .thinking-block summary {
+    cursor: pointer;
+    font-size: 11px;
+    color: var(--text-muted);
+    font-style: italic;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 0;
+  }
+
+  .thinking-block summary::before { content: "▶"; font-size: 9px; }
+  .thinking-block[open] summary::before { content: "▼"; }
+
+  .thinking-content {
+    background: var(--thinking-bg);
+    border: 1px solid #fde68a;
+    border-radius: 4px;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-style: italic;
+    color: #78350f;
+    margin-top: 4px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* ── Tool blocks ── */
+  .tool-block {
+    margin-top: 6px;
+  }
+
+  .tool-block summary {
+    cursor: pointer;
+    font-size: 11px;
+    color: #7c3aed;
+    background: #f5f3ff;
+    border: 1px solid #ddd6fe;
+    border-radius: 4px;
+    padding: 4px 8px;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .tool-block summary::before { content: "▶"; font-size: 9px; }
+  .tool-block[open] summary::before { content: "▼"; }
+
+  .tool-content {
+    background: var(--tool-bg);
+    border: 1px solid var(--tool-border);
+    border-top: none;
+    border-radius: 0 0 4px 4px;
+    padding: 8px 10px;
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 11px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 400px;
+    overflow-y: auto;
+    color: #374151;
+  }
+
+  .tool-result-block summary {
+    color: #0369a1;
+    background: #f0f9ff;
+    border-color: #bae6fd;
+  }
+
+  /* ── Token usage ── */
+  .token-footer {
+    padding: 5px 14px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--text-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: rgba(0,0,0,0.02);
+  }
+
+  .token-item { white-space: nowrap; }
+  .token-item strong { color: var(--text); }
+
+  /* ── System rows ── */
+  .system-row {
+    align-self: stretch;
+    max-width: 100%;
+  }
+
+  .system-card {
+    background: var(--system-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 14px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .system-card .subtype {
+    font-weight: 600;
+    color: var(--text);
+    margin-right: 6px;
+  }
+
+  .meta-row { opacity: 0.5; }
+  .meta-row:hover { opacity: 0.85; }
+
+  /* Standalone tool-result rows (type:"user" entries that are tool results) */
+  .tool-result-row { align-self: stretch; max-width: 100%; }
+  .tool-result-row .msg-body { padding: 0; }
+
+  /* Slash-command rows (recreate the real session: /model, etc.) */
+  .command-row { align-self: stretch; max-width: 100%; }
+
+  .command-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: #1e293b;
+    color: #e2e8f0;
+    border-radius: var(--radius);
+    padding: 6px 12px;
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 12px;
+  }
+
+  .command-pill .command-prompt { color: #4ade80; font-weight: 700; }
+  .command-pill .command-name { color: #93c5fd; font-weight: 600; }
+  .command-pill .command-args { color: #e2e8f0; }
+  .command-pill .command-time { margin-left: auto; color: #94a3b8; font-size: 10px; }
+
+  .command-output {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-left: 3px solid #64748b;
+    border-radius: 0 4px 4px 0;
+    padding: 6px 12px;
+    margin-top: 2px;
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* Compact-summary block (isCompactSummary entries — not a real user message) */
+  .compact-summary { align-self: stretch; max-width: 100%; }
+
+  .compact-summary-card {
+    background: #fffbeb;
+    border: 1px solid #f59e0b;
+    border-left: 4px solid #f59e0b;
+    border-radius: var(--radius);
+    padding: 10px 14px;
+  }
+
+  .compact-summary-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #92400e;
+    margin-bottom: 6px;
+  }
+
+  .compact-summary-toggle {
+    margin-left: auto;
+    font-weight: 600;
+    font-size: 11px;
+    color: #92400e;
+    background: #fef3c7;
+    border: 1px solid #fcd34d;
+    border-radius: 12px;
+    padding: 2px 10px;
+    cursor: pointer;
+  }
+
+  .compact-summary-body { font-size: 13px; color: #451a03; line-height: 1.6; }
+  .compact-summary-body > :first-child { margin-top: 0; }
+
+  /* Collapsed: clip to ~2 lines deterministically (works with block children) */
+  .compact-summary-body.collapsed {
+    max-height: 3.2em;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .compact-summary-body.collapsed::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: 1.4em;
+    background: linear-gradient(transparent, #fffbeb);
+  }
+
+  /* Modal popup (user guide) */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(0,0,0,0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .modal {
+    position: relative;
+    background: var(--surface);
+    border-radius: var(--radius);
+    box-shadow: 0 10px 40px rgba(0,0,0,0.25);
+    max-width: 560px;
+    width: 100%;
+    max-height: 85vh;
+    overflow-y: auto;
+    padding: 24px 28px;
+  }
+
+  .modal h2 { font-size: 18px; margin-bottom: 12px; }
+  .modal h3 { font-size: 14px; margin: 14px 0 4px; color: var(--text); }
+  .modal p { font-size: 13px; color: var(--text-muted); line-height: 1.7; }
+  .modal code { background: #f0f0f0; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+
+  .modal-close {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    width: 28px;
+    height: 28px;
+    border: none;
+    background: transparent;
+    font-size: 22px;
+    line-height: 1;
+    color: var(--text-muted);
+    cursor: pointer;
+    border-radius: 4px;
+  }
+
+  .modal-close:hover { background: var(--bg); color: var(--text); }
+
+  .system-card pre {
+    margin-top: 4px;
+    font-size: 11px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  /* Search bar */
+  #search-input {
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    font-size: 12px;
+    width: 200px;
+    transition: border-color 0.15s;
+  }
+
+  #search-input:focus {
+    outline: none;
+    border-color: var(--user-accent);
+  }
+
+  #search-results {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .msg.hidden-by-search { display: none; }
+
+  /* ── Hidden utility ── */
+  .hidden { display: none !important; }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .msg { max-width: 98%; }
+    #conversation { padding: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Claude Code ログビューア</h1>
+  <div class="header-controls">
+    <input type="text" id="search-input" placeholder="メッセージを検索..." onkeyup="doSearch(this.value)">
+    <span id="search-results"></span>
+    <button class="toggle-btn" id="btn-tools" onclick="toggleTools()">ツールを展開</button>
+    <button class="toggle-btn" id="btn-system" onclick="toggleSystem()">システム表示</button>
+    <button class="toggle-btn" onclick="openGuide()">使い方</button>
+    <button class="load-btn" onclick="document.getElementById('file-input').click()">ファイルを読み込む</button>
+    <input type="file" id="file-input" accept=".jsonl" onchange="handleFile(this.files[0])">
+  </div>
+</header>
+
+<div id="session-info" class="hidden"></div>
+
+<div id="upload-section">
+  <div id="drop-zone"
+       ondragover="onDragOver(event)"
+       ondragleave="onDragLeave(event)"
+       ondrop="onDrop(event)"
+       onclick="document.getElementById('file-input').click()">
+    <div class="icon">📄</div>
+    <p><strong>.jsonl ログファイルをここにドロップ</strong><br>またはクリックして選択</p>
+  </div>
+</div>
+
+<div id="conversation" class="hidden"></div>
+
+<!-- User guide modal -->
+<div id="guide-overlay" class="modal-overlay hidden" onclick="if(event.target===this)closeGuide()">
+  <div id="guide-modal" class="modal">
+    <button class="modal-close" onclick="closeGuide()" aria-label="閉じる">×</button>
+    <h2>使い方ガイド</h2>
+    <p>このツールは Claude Code のセッションログ（<code>.jsonl</code>）を読みやすく表示します。</p>
+    <h3>📂 ファイルの読み込み</h3>
+    <p><strong>ファイルを読み込む</strong> ボタンをクリックするか、<code>.jsonl</code> ファイルを画面にドラッグ＆ドロップしてください。</p>
+    <h3>🛠️ ツールを展開</h3>
+    <p>ツールの呼び出し（tool_use）と結果（tool_result）の詳細をすべて開閉します。</p>
+    <h3>⚙️ システム表示</h3>
+    <p>システムイベントやメタ情報（キャッシュ要約・コマンドの補足など）の表示/非表示を切り替えます。</p>
+    <h3>🔍 検索</h3>
+    <p>キーワードを入力すると、一致するメッセージだけが表示され、件数が示されます。</p>
+    <h3>💰 コストとトークン</h3>
+    <p>上部のバーにセッション全体のトークン数と推定コスト（モデル別内訳）を表示します。各アシスタント返信の下部には個別のトークン数とコストが表示されます。</p>
+    <h3>📋 コンテキスト要約</h3>
+    <p>前回の会話から継続した自動要約は、琥珀色のブロックで表示されます。「展開」を押すと全文を確認できます。</p>
+    <h3>📑 メッセージのコピー</h3>
+    <p>各メッセージにカーソルを合わせると右上に <strong>コピー</strong> ボタンが表示されます。</p>
+  </div>
+</div>
+
+<script>
+  let showTools = false;
+  let showSystem = false;
+  let allEntries = [];
+  let toolResultMap = {};
+
+  // ── Pricing (USD per 1M tokens) ─────────────────────────────────────────────
+  const PRICING = {
+    opus:   { input: 5,  output: 25 },
+    sonnet: { input: 3,  output: 15 },
+    haiku:  { input: 1,  output: 5  },
+    fable:  { input: 10, output: 50 },
+    mythos: { input: 10, output: 50 },
+  };
+
+  function modelFamily(model) {
+    const m = (model || '').toLowerCase();
+    return ['opus', 'sonnet', 'haiku', 'fable', 'mythos'].find(f => m.includes(f)) || null;
+  }
+
+  // Standard Anthropic cache pricing: cache_read = 0.1x input, cache_creation = 1.25x input.
+  function messageCost(usage, model) {
+    const fam = modelFamily(model);
+    if (!fam || !usage) return 0;
+    const p = PRICING[fam];
+    return ((usage.input_tokens || 0) * p.input
+          + (usage.cache_read_input_tokens || 0) * p.input * 0.1
+          + (usage.cache_creation_input_tokens || 0) * p.input * 1.25
+          + (usage.output_tokens || 0) * p.output) / 1e6;
+  }
+
+  // ── Toggle controls ───────────────────────────────────────────────────────
+
+  function toggleTools() {
+    showTools = !showTools;
+    document.getElementById('btn-tools').classList.toggle('active', showTools);
+    document.querySelectorAll('details.tool-block, details.tool-result-block').forEach(el => {
+      if (showTools) el.open = true;
+      else el.open = false;
+    });
+  }
+
+  function toggleSystem() {
+    showSystem = !showSystem;
+    document.getElementById('btn-system').classList.toggle('active', showSystem);
+    document.querySelectorAll('.system-row').forEach(el => {
+      el.classList.toggle('hidden', !showSystem);
+    });
+  }
+
+  // ── User guide modal ────────────────────────────────────────────────────────
+
+  function openGuide() { document.getElementById('guide-overlay').classList.remove('hidden'); }
+  function closeGuide() { document.getElementById('guide-overlay').classList.add('hidden'); }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeGuide();
+  });
+
+  // ── Drag-and-drop ─────────────────────────────────────────────────────────
+
+  function onDragOver(e) { e.preventDefault(); document.getElementById('drop-zone').classList.add('drag-over'); }
+  function onDragLeave(e) { document.getElementById('drop-zone').classList.remove('drag-over'); }
+  function onDrop(e) {
+    e.preventDefault();
+    document.getElementById('drop-zone').classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  }
+
+  // ── File handling ─────────────────────────────────────────────────────────
+
+  function handleFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => parseAndRender(e.target.result, file.name);
+    reader.readAsText(file, 'utf-8');
+  }
+
+  // ── Parsing ───────────────────────────────────────────────────────────────
+
+  function parseAndRender(text, filename) {
+    const lines = text.split('\n');
+    const entries = [];
+    lines.forEach((raw, i) => {
+      raw = raw.trim();
+      if (!raw) return;
+      try { entries.push(JSON.parse(raw)); }
+      catch(e) { console.warn(`Line ${i+1}: JSON parse error`, e); }
+    });
+
+    // Gather session metadata
+    const meta = { title: null, mode: null, permMode: null, sessionId: null, cwd: null, version: null };
+    for (const e of entries) {
+      if (e.type === 'ai-title') meta.title = e.aiTitle;
+      if (e.type === 'mode') meta.mode = e.mode;
+      if (e.type === 'permission-mode') meta.permMode = e.permissionMode;
+      if (e.sessionId && !meta.sessionId) meta.sessionId = e.sessionId;
+      if (e.cwd && !meta.cwd) meta.cwd = e.cwd;
+      if (e.version && !meta.version) meta.version = e.version;
+    }
+
+    // Date range
+    const timestamps = entries.filter(e => e.timestamp).map(e => e.timestamp).sort();
+    const dateFrom = timestamps[0] ? fmtTime(timestamps[0]) : '';
+    const dateTo = timestamps[timestamps.length - 1] ? fmtTime(timestamps[timestamps.length - 1]) : '';
+
+    allEntries = entries;
+    renderSessionInfo(meta, filename, dateFrom, dateTo, entries);
+    renderConversation(entries);
+
+    document.getElementById('upload-section').classList.add('hidden');
+    document.getElementById('session-info').classList.remove('hidden');
+    document.getElementById('conversation').classList.remove('hidden');
+  }
+
+  // ── Session info bar ──────────────────────────────────────────────────────
+
+  function renderSessionInfo(meta, filename, dateFrom, dateTo, entries) {
+    const bar = document.getElementById('session-info');
+
+    // Dedup assistant usage by message.id — streaming repeats the same usage
+    // across 2–3 consecutive lines that share an id.
+    const byMsgId = new Map();
+    for (const e of entries) {
+      const m = e.message || {};
+      if (m.role === 'assistant' && m.usage && m.id && !byMsgId.has(m.id)) {
+        byMsgId.set(m.id, { usage: m.usage, model: m.model });
+      }
+    }
+
+    let totalIn = 0, totalOut = 0, totalCacheRead = 0, totalCacheWrite = 0, totalCost = 0;
+    const costByFamily = {};
+    for (const { usage, model } of byMsgId.values()) {
+      totalIn += usage.input_tokens || 0;
+      totalOut += usage.output_tokens || 0;
+      totalCacheRead += usage.cache_read_input_tokens || 0;
+      totalCacheWrite += usage.cache_creation_input_tokens || 0;
+      const c = messageCost(usage, model);
+      totalCost += c;
+      const fam = modelFamily(model);
+      if (fam) costByFamily[fam] = (costByFamily[fam] || 0) + c;
+    }
+
+    const famBreakdown = Object.entries(costByFamily)
+      .map(([fam, c]) => `${fam} $${c.toFixed(2)}`)
+      .join(', ');
+
+    const pills = [
+      ['ファイル', filename],
+      meta.title && ['タイトル', meta.title],
+      meta.sessionId && ['セッション', meta.sessionId.slice(0, 8) + '…'],
+      dateFrom && ['開始', dateFrom],
+      dateTo && ['終了', dateTo],
+      meta.mode && ['モード', meta.mode],
+      meta.permMode && ['権限', meta.permMode],
+      meta.version && ['バージョン', meta.version],
+      meta.cwd && ['作業ディレクトリ', shortenPath(meta.cwd)],
+      (totalIn || totalOut) && ['トークン', `入力: ${totalIn.toLocaleString()} | 出力: ${totalOut.toLocaleString()}` +
+        (totalCacheRead ? ` | キャッシュ読込: ${totalCacheRead.toLocaleString()}` : '') +
+        (totalCacheWrite ? ` | キャッシュ書込: ${totalCacheWrite.toLocaleString()}` : '')],
+      totalCost > 0 && ['コスト', `$${totalCost.toFixed(2)}` + (famBreakdown ? ` (${famBreakdown})` : '')],
+    ].filter(Boolean);
+
+    bar.innerHTML = pills.map(([k, v]) =>
+      `<span class="meta-pill"><span>${k}</span><span>${escHtml(String(v))}</span></span>`
+    ).join('');
+  }
+
+  // ── Conversation rendering ────────────────────────────────────────────────
+
+  // Identify the logical kind of an entry. Assistant entries have NO top-level
+  // `type` field — they are identified by message.role. User-type entries may
+  // actually be tool results or isMeta command/caveat noise.
+  function entryKind(entry) {
+    const msg = entry.message || {};
+    if (entry.isCompactSummary === true) return 'compact_summary';
+    if (msg.role === 'assistant') return 'assistant';
+    if (entry.type === 'system') return 'system';
+    if (entry.type === 'attachment') return 'attachment';
+    if (entry.type === 'user' || msg.role === 'user') {
+      const str = typeof msg.content === 'string' ? msg.content : '';
+      if (str.indexOf('<command-name>') !== -1) return 'command';
+      if (str.indexOf('<local-command-stdout>') !== -1) return 'command_output';
+      if (entry.isMeta === true) return 'meta';
+      if (Array.isArray(msg.content) && msg.content.some(b => b && b.type === 'tool_result')) {
+        return 'tool_result';
+      }
+      return 'user';
+    }
+    return null; // mode, permission-mode, file-history-snapshot, ai-title, last-prompt
+  }
+
+  function renderConversation(entries) {
+    const container = document.getElementById('conversation');
+    container.innerHTML = '';
+
+    // Pass 1 — build an ordered render list, MERGING assistant partials that
+    // share a message.id. Streaming writes each content block (thinking / text /
+    // tool_use) on its own line under the same id; we must concatenate them, not
+    // keep only the first, or the visible text/tool calls are lost.
+    const list = [];
+    const mergedById = new Map();
+
+    for (const entry of entries) {
+      const kind = entryKind(entry);
+      if (!kind) continue;
+
+      if (kind === 'assistant') {
+        const msg = entry.message || {};
+        const id = msg.id || '';
+        const blocks = Array.isArray(msg.content) ? msg.content : [];
+
+        if (id && mergedById.has(id)) {
+          const target = mergedById.get(id).message;
+          target.content = target.content.concat(blocks);
+          if (!target.usage && msg.usage) target.usage = msg.usage;
+          if (!target.model && msg.model) target.model = msg.model;
+          continue;
+        }
+
+        const cloned = Object.assign({}, entry, {
+          message: Object.assign({}, msg, { content: blocks.slice() })
+        });
+        if (id) mergedById.set(id, cloned);
+        list.push({ kind, entry: cloned });
+
+      } else {
+        list.push({ kind, entry });
+      }
+    }
+
+    // Pass 2 — render.
+    for (const { kind, entry } of list) {
+      if (kind === 'user') {
+        const el = renderUserMsg(entry);
+        if (el) container.appendChild(el);
+
+      } else if (kind === 'assistant') {
+        const content = (entry.message && entry.message.content) || [];
+        const hasVisible = content.some(b => b.type !== 'thinking');
+        if (!hasVisible && !showTools) continue;
+        const el = renderAssistantMsg(entry);
+        if (el) container.appendChild(el);
+
+      } else if (kind === 'compact_summary') {
+        const el = renderCompactSummary(entry);
+        if (el) container.appendChild(el);
+
+      } else if (kind === 'command') {
+        const el = renderCommandRow(entry);
+        if (el) container.appendChild(el);
+
+      } else if (kind === 'command_output') {
+        const el = renderCommandOutput(entry);
+        if (el) container.appendChild(el);
+
+      } else if (kind === 'tool_result') {
+        const el = renderToolResultRow(entry);
+        if (el) container.appendChild(el);
+
+      } else if (kind === 'meta') {
+        const el = renderMetaRow(entry);
+        if (el) container.appendChild(el);
+
+      } else if (kind === 'system') {
+        const el = renderSystemRow(entry);
+        if (el) container.appendChild(el);
+      }
+    }
+  }
+
+  // ── User message ──────────────────────────────────────────────────────────
+
+  function renderUserMsg(entry) {
+    const msg = entry.message || {};
+    const content = msg.content;
+    const ts = entry.timestamp || '';
+
+    const div = document.createElement('div');
+    div.className = 'msg user';
+
+    const meta = el('div', 'msg-meta',
+      `<span class="role-badge user">ユーザー</span> <span>${escHtml(fmtTime(ts))}</span>`
+    );
+
+    const card = document.createElement('div');
+    card.className = 'msg-card';
+    const body = document.createElement('div');
+    body.className = 'msg-body';
+
+    if (typeof content === 'string') {
+      body.appendChild(el('div', 'text-block', escHtml(content)));
+    } else if (Array.isArray(content)) {
+      for (const block of content) {
+        renderContentBlock(block, body);
+      }
+    }
+
+    addCopyButton(body);
+
+    card.appendChild(body);
+    div.appendChild(meta);
+    div.appendChild(card);
+    return div;
+  }
+
+  // ── Tool-result row (a type:"user" entry whose content is tool_result) ──────
+
+  function renderToolResultRow(entry) {
+    const msg = entry.message || {};
+    const content = Array.isArray(msg.content) ? msg.content : [];
+
+    // Always present; the inner .tool-result-block <details> expand/collapse with
+    // the "Expand Tools" toggle (handled by toggleTools / renderContentBlock).
+    const div = document.createElement('div');
+    div.className = 'msg tool-result-row';
+
+    const body = document.createElement('div');
+    body.className = 'msg-body';
+    for (const block of content) {
+      renderContentBlock(block, body);
+    }
+    div.appendChild(body);
+    return div;
+  }
+
+  // ── Meta row (isMeta command caveats / slash-command noise) ─────────────────
+
+  function renderMetaRow(entry) {
+    const msg = entry.message || {};
+    const ts = entry.timestamp || '';
+    let text = '';
+    if (typeof msg.content === 'string') {
+      text = msg.content;
+    } else if (Array.isArray(msg.content)) {
+      text = msg.content.filter(b => b.type === 'text').map(b => b.text || '').join('\n');
+    }
+
+    const div = document.createElement('div');
+    div.className = 'msg system-row meta-row' + (showSystem ? '' : ' hidden');
+
+    const card = document.createElement('div');
+    card.className = 'system-card';
+    card.innerHTML = `<span class="subtype">メタ</span><span>${escHtml(fmtTime(ts))}</span>` +
+      (text ? `<pre>${escHtml(text.slice(0, 500))}</pre>` : '');
+    div.appendChild(card);
+    return div;
+  }
+
+  // ── Compact-summary block (isCompactSummary — auto continuation summary) ────
+
+  function renderCompactSummary(entry) {
+    const msg = entry.message || {};
+    const text = typeof msg.content === 'string'
+      ? msg.content
+      : (Array.isArray(msg.content)
+          ? msg.content.filter(b => b.type === 'text').map(b => b.text || '').join('\n')
+          : '');
+
+    const div = document.createElement('div');
+    div.className = 'msg compact-summary';
+
+    const card = document.createElement('div');
+    card.className = 'compact-summary-card';
+
+    const head = document.createElement('div');
+    head.className = 'compact-summary-head';
+    head.innerHTML = '<span>📋 コンテキスト要約（前回の会話から継続）</span>';
+
+    const toggle = document.createElement('button');
+    toggle.className = 'compact-summary-toggle';
+    toggle.textContent = '展開';
+
+    const body = document.createElement('div');
+    body.className = 'compact-summary-body collapsed';
+    body.innerHTML = renderMarkdown(text);
+
+    toggle.onclick = () => {
+      const collapsed = body.classList.toggle('collapsed');
+      toggle.textContent = collapsed ? '展開' : '折りたたむ';
+    };
+
+    head.appendChild(toggle);
+    card.appendChild(head);
+    card.appendChild(body);
+    div.appendChild(card);
+    return div;
+  }
+
+  // ── Slash-command rows ──────────────────────────────────────────────────────
+
+  function stripAnsi(s) {
+    // Remove ANSI escape sequences (ESC [ ... m), including any bare leftovers.
+    return String(s).replace(/\x1b\[[0-9;]*m/g, '');
+  }
+
+  function tagText(content, tag) {
+    const m = content.match(new RegExp('<' + tag + '>([\\s\\S]*?)</' + tag + '>'));
+    return m ? m[1] : '';
+  }
+
+  function renderCommandRow(entry) {
+    const msg = entry.message || {};
+    const content = typeof msg.content === 'string' ? msg.content : '';
+    const ts = entry.timestamp || '';
+    const name = tagText(content, 'command-name').trim();
+    const args = tagText(content, 'command-args').trim();
+
+    const div = document.createElement('div');
+    div.className = 'msg command-row';
+    div.innerHTML =
+      `<div class="command-pill"><span class="command-prompt">❯</span> ` +
+      `<span class="command-name">${escHtml(name)}</span>` +
+      (args ? ` <span class="command-args">${escHtml(args)}</span>` : '') +
+      `<span class="command-time">${escHtml(fmtTime(ts))}</span></div>`;
+    return div;
+  }
+
+  function renderCommandOutput(entry) {
+    const msg = entry.message || {};
+    const content = typeof msg.content === 'string' ? msg.content : '';
+    let out = stripAnsi(tagText(content, 'local-command-stdout')).trim();
+    if (!out) return null;
+
+    const div = document.createElement('div');
+    div.className = 'msg command-row';
+    div.innerHTML = `<div class="command-output">${escHtml(out)}</div>`;
+    return div;
+  }
+
+  // ── Assistant message ─────────────────────────────────────────────────────
+
+  function renderAssistantMsg(entry) {
+    const msg = entry.message || {};
+    const content = msg.content || [];
+    const model = msg.model || '?';
+    const ts = entry.timestamp || '';
+
+    const div = document.createElement('div');
+    div.className = 'msg assistant';
+
+    const meta = el('div', 'msg-meta',
+      `<span class="role-badge assistant">アシスタント</span> <span>${escHtml(fmtTime(ts))}</span> <span>${escHtml(model)}</span>`
+    );
+
+    const card = document.createElement('div');
+    card.className = 'msg-card';
+    const body = document.createElement('div');
+    body.className = 'msg-body';
+
+    for (const block of content) {
+      renderContentBlock(block, body);
+    }
+
+    addCopyButton(body);
+
+    card.appendChild(body);
+
+    // Token usage footer
+    const usage = msg.usage;
+    if (usage) {
+      const inp = usage.input_tokens || 0;
+      const out = usage.output_tokens || 0;
+      const cr = usage.cache_read_input_tokens || 0;
+      const cw = usage.cache_creation_input_tokens || 0;
+      const cost = messageCost(usage, msg.model);
+      const footer = document.createElement('div');
+      footer.className = 'token-footer';
+      footer.innerHTML =
+        `<span class="token-item">入力 <strong>${inp.toLocaleString()}</strong></span>` +
+        `<span class="token-item">出力 <strong>${out.toLocaleString()}</strong></span>` +
+        (cr ? `<span class="token-item">キャッシュ読込 <strong>${cr.toLocaleString()}</strong></span>` : '') +
+        (cw ? `<span class="token-item">キャッシュ書込 <strong>${cw.toLocaleString()}</strong></span>` : '') +
+        (cost > 0 ? `<span class="token-item">コスト <strong>$${cost.toFixed(4)}</strong></span>` : '');
+      card.appendChild(footer);
+    }
+
+    div.appendChild(meta);
+    div.appendChild(card);
+    return div;
+  }
+
+  // ── Markdown renderer ────────────────────────────────────────────────────
+
+  function renderMarkdown(text) {
+    let html = escHtml(text);
+
+    // Code blocks (``` ... ```) - before escaping issue, handle first
+    html = html.replace(/```([\s\S]*?)```/g, '<PRE>$1</PRE>');
+
+    // Headings (#, ##, ###)
+    html = html.replace(/^### (.*?)$/gm, '<h3>$1</h3>');
+    html = html.replace(/^## (.*?)$/gm, '<h2>$1</h2>');
+    html = html.replace(/^# (.*?)$/gm, '<h1>$1</h1>');
+
+    // Blockquotes (>)
+    html = html.replace(/^&gt; (.*?)$/gm, '<blockquote>$1</blockquote>');
+
+    // Bold (**text**)
+    html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+
+    // Italic (*text*) - must be after bold
+    html = html.replace(/([^*])\*([^*]+)\*([^*])/g, '$1<em>$2</em>$3');
+    html = html.replace(/^\*([^*]+)\*$/gm, '<em>$1</em>');
+
+    // Inline code (`code`) - but not triple backticks
+    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+
+    // Unordered lists (- item)
+    html = html.replace(/^- (.+)$/gm, '<li>$1</li>');
+    html = html.replace(/(<li>.*?<\/li>)/s, (m) => '<ul>' + m + '</ul>');
+
+    // Paragraph breaks (wrap in p tags, but not if already in block tags)
+    html = html.replace(/\n\n+/g, '</p><p>');
+    if (!html.startsWith('<') && !html.match(/^<[huolpb]/)) html = '<p>' + html;
+    if (!html.endsWith('>') && !html.match(/<\/[huolpb]>$/)) html = html + '</p>';
+
+    // Clean up empty paragraphs and placeholder pre tags
+    html = html.replace(/<p><\/p>/g, '');
+    html = html.replace(/<PRE>([\s\S]*?)<\/PRE>/g, '<pre><code>$1</code></pre>');
+
+    return html;
+  }
+
+  // ── Content block dispatcher ──────────────────────────────────────────────
+
+  function renderContentBlock(block, container) {
+    const btype = block.type || '';
+
+    if (btype === 'text') {
+      const textDiv = el('div', 'text-block');
+      textDiv.innerHTML = renderMarkdown(block.text || '');
+      container.appendChild(textDiv);
+
+    } else if (btype === 'thinking') {
+      const thinking = block.thinking || '';
+      const sig = block.signature || '';
+      const details = document.createElement('details');
+      details.className = 'thinking-block';
+      const summary = document.createElement('summary');
+      summary.textContent = thinking
+        ? `思考（${thinking.length} 文字）`
+        : `思考 — 非表示（署名: ${sig.slice(0, 20)}…）`;
+      details.appendChild(summary);
+      if (thinking) {
+        const pre = el('div', 'thinking-content', escHtml(thinking));
+        details.appendChild(pre);
+      }
+      container.appendChild(details);
+
+    } else if (btype === 'tool_use') {
+      const details = document.createElement('details');
+      details.className = 'tool-block';
+      if (showTools) details.open = true;
+      const inp = block.input || {};
+      const summary = document.createElement('summary');
+      summary.innerHTML = `<strong>${escHtml(block.name || '?')}</strong> <span style="opacity:.6">(ツール使用)</span>`;
+      details.appendChild(summary);
+      const pre = el('div', 'tool-content', escHtml(JSON.stringify(inp, null, 2)));
+      details.appendChild(pre);
+      block._detailsEl = details; // Store reference for pairing
+      container.appendChild(details);
+
+    } else if (btype === 'tool_result') {
+      const details = document.createElement('details');
+      details.className = 'tool-result-block';
+      if (showTools) details.open = true;
+      const summary = document.createElement('summary');
+      const toolId = block.tool_use_id || '';
+      summary.innerHTML = `ツール結果 <span style="opacity:.6">${escHtml(toolId.slice(-8))}</span>`;
+      details.appendChild(summary);
+      const resultContent = block.content || '';
+      let text = '';
+      if (typeof resultContent === 'string') {
+        text = resultContent.slice(0, 2000) + (resultContent.length > 2000 ? `\n… (全 ${resultContent.length} 文字)` : '');
+      } else if (Array.isArray(resultContent)) {
+        text = resultContent
+          .filter(i => i.type === 'text')
+          .map(i => i.text || '')
+          .join('\n')
+          .slice(0, 2000);
+      }
+      details.appendChild(el('div', 'tool-content', escHtml(text)));
+
+      // Store for later pairing
+      toolResultMap[toolId] = details;
+
+      container.appendChild(details);
+    }
+  }
+
+  // ── System row ────────────────────────────────────────────────────────────
+
+  function renderSystemRow(entry) {
+    const subtype = entry.subtype || '';
+    const ts = entry.timestamp || '';
+
+    const div = document.createElement('div');
+    div.className = 'msg system-row' + (showSystem ? '' : ' hidden');
+
+    const card = document.createElement('div');
+    card.className = 'system-card';
+
+    const SKIP = new Set(['type','subtype','timestamp','uuid','sessionId','userType',
+                          'entrypoint','cwd','version','gitBranch','isSidechain','parentUuid','isMeta']);
+    const extras = Object.entries(entry)
+      .filter(([k]) => !SKIP.has(k))
+      .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v, null, 2)}`)
+      .join('\n');
+
+    card.innerHTML = `<span class="subtype">システム/${escHtml(subtype)}</span><span>${escHtml(fmtTime(ts))}</span>` +
+      (extras ? `<pre>${escHtml(extras)}</pre>` : '');
+    div.appendChild(card);
+    return div;
+  }
+
+  // ── Helpers ───────────────────────────────────────────────────────────────
+
+  function fmtTime(ts) {
+    if (!ts) return '';
+    try {
+      return new Date(ts).toLocaleString(undefined, {
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+    } catch { return ts; }
+  }
+
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function el(tag, className, html) {
+    const e = document.createElement(tag);
+    if (className) e.className = className;
+    if (html !== undefined) e.innerHTML = html;
+    return e;
+  }
+
+  function shortenPath(p) {
+    if (!p) return '';
+    const parts = p.replace(/\\/g, '/').split('/');
+    if (parts.length <= 3) return p;
+    return '…/' + parts.slice(-2).join('/');
+  }
+
+  // ── Copy button ───────────────────────────────────────────────────────────
+
+  function addCopyButton(body) {
+    const btn = document.createElement('button');
+    btn.className = 'copy-btn';
+    btn.textContent = 'コピー';
+    btn.onclick = (e) => {
+      e.preventDefault();
+      const textBlocks = body.querySelectorAll('.text-block');
+      let text = '';
+      for (const block of textBlocks) {
+        text += block.textContent + '\n';
+      }
+      navigator.clipboard.writeText(text.trim()).then(() => {
+        btn.textContent = 'コピー完了!';
+        setTimeout(() => { btn.textContent = 'コピー'; }, 2000);
+      });
+    };
+    body.appendChild(btn);
+  }
+
+  // ── Search ────────────────────────────────────────────────────────────────
+
+  function doSearch(query) {
+    const input = document.getElementById('search-input');
+    const results = document.getElementById('search-results');
+    const msgs = document.querySelectorAll('.msg');
+    let count = 0;
+
+    const q = query.toLowerCase();
+
+    for (const msg of msgs) {
+      const textContent = msg.textContent.toLowerCase();
+      if (q === '' || textContent.includes(q)) {
+        msg.classList.remove('hidden-by-search');
+        if (q !== '') count++;
+      } else {
+        msg.classList.add('hidden-by-search');
+      }
+    }
+
+    if (q === '') {
+      results.textContent = '';
+    } else {
+      results.textContent = `${count} 件`;
+    }
+  }
+</script>
+</body>
+</html>

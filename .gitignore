@@ -1,0 +1,7 @@
+# ローカル専用：アップロードしないセッションログ等
+.noupload/
+
+# OS / エディタ
+.DS_Store
+Thumbs.db
+*.swp
