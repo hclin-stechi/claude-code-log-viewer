@@ -528,6 +528,15 @@
 
   .modal-close:hover { background: var(--bg); color: var(--text); }
 
+  .guide-credit {
+    margin-top: 18px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    text-align: center;
+    color: var(--text-muted);
+  }
+
   .system-card pre {
     margin-top: 4px;
     font-size: 11px;
@@ -574,12 +583,12 @@
 
 <header>
   <h1>Claude Code ログビューア</h1>
+  <button class="toggle-btn" id="btn-guide" onclick="openGuide()">使い方</button>
   <div class="header-controls">
     <input type="text" id="search-input" placeholder="メッセージを検索..." onkeyup="doSearch(this.value)">
     <span id="search-results"></span>
     <button class="toggle-btn" id="btn-tools" onclick="toggleTools()">ツールを展開</button>
     <button class="toggle-btn" id="btn-system" onclick="toggleSystem()">システム表示</button>
-    <button class="toggle-btn" onclick="openGuide()">使い方</button>
     <button class="load-btn" onclick="document.getElementById('file-input').click()">ファイルを読み込む</button>
     <input type="file" id="file-input" accept=".jsonl" onchange="handleFile(this.files[0])">
   </div>
@@ -608,6 +617,8 @@
     <p>このツールは Claude Code のセッションログ（<code>.jsonl</code>）を読みやすく表示します。</p>
     <h3>📂 ファイルの読み込み</h3>
     <p><strong>ファイルを読み込む</strong> ボタンをクリックするか、<code>.jsonl</code> ファイルを画面にドラッグ＆ドロップしてください。</p>
+    <h3>🗂️ セッションファイルの場所</h3>
+    <p>Claude Code のセッションログは、ユーザーフォルダ内の <code>.claude\projects</code> に保存されています。例：<br><code>C:\Users\hclin\.claude\projects</code><br>各プロジェクトのフォルダ内に、セッションごとの <code>.jsonl</code> ファイルがあります。</p>
     <h3>🛠️ ツールを展開</h3>
     <p>ツールの呼び出し（tool_use）と結果（tool_result）の詳細をすべて開閉します。</p>
     <h3>⚙️ システム表示</h3>
@@ -620,6 +631,7 @@
     <p>前回の会話から継続した自動要約は、琥珀色のブロックで表示されます。「展開」を押すと全文を確認できます。</p>
     <h3>📑 メッセージのコピー</h3>
     <p>各メッセージにカーソルを合わせると右上に <strong>コピー</strong> ボタンが表示されます。</p>
+    <p class="guide-credit">本アプリケーションは AI推進室 と Claude Code により作成されました。<br>バージョン v1.0</p>
   </div>
 </div>
 
